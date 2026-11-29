@@ -89,6 +89,12 @@ scenario('epoch 4.1 on regtest', () => {
     const { info, e41, tipEpoch } = await chainState();
     expect(e41, '/v2/pox has no Epoch41 row').toBeDefined();
     const [pinHeight, pinHash] = PIN?.split(':') ?? [];
+    if (PIN != null) {
+      expect(
+        /^\d+:(0x)?[0-9a-f]{64}$/i.test(PIN),
+        'REGTEST_PIN must be <stacks height>:<block hash>',
+      ).toBe(true);
+    }
     const session = await createSimulationSession(
       {
         block_height: pinHeight ? Number(pinHeight) : info.stacks_tip_height,
@@ -102,6 +108,11 @@ scenario('epoch 4.1 on regtest', () => {
       `[regtest] tip burn ${info.burn_block_height} in ${tipEpoch?.epoch_id}, ` +
         `session at burn ${start.burn_height}, 4.1 starts at ${e41?.start_height}`,
     );
+    // Without a pin the session is at the tip or later, so a tip in 4.1
+    // cannot fall through to the 4.0 half.
+    if (PIN == null) {
+      expect(start.burn_height).toBeGreaterThanOrEqual(info.burn_block_height);
+    }
     const balance = (
       await simulationBatchReads(session, { stx: [SENDER] }, api)
     ).stx?.[0];
@@ -144,6 +155,10 @@ scenario('epoch 4.1 on regtest', () => {
         },
       ]);
       expect(advanced).toHaveProperty('AdvanceBlocks.Ok');
+      const advancedTip = await getSimulationTip(session, api);
+      expect(advancedTip.burn_height).toBeGreaterThanOrEqual(
+        (e41 as PoxEpochRow).start_height,
+      );
 
       // The session stays in the epoch it started in, past the 4.1 height.
       const [advancedVersioned] = await submit([
