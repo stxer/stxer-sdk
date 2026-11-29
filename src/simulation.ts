@@ -7,7 +7,7 @@ import {
   Cl,
   ClarityType,
   type ClarityValue,
-  ClarityVersion,
+  type ClarityVersion,
   cvToString,
   deserializeCV,
   deserializeTransaction,
@@ -21,6 +21,13 @@ import {
 import { type AccountDataResponse, getNodeInfo, richFetch } from 'ts-clarity';
 import { bytesToHex } from './bitcoin';
 import { STXER_API_MAINNET, STXER_API_TESTNET } from './constants';
+import {
+  type ClarityVersionNumber,
+  defaultClarityVersionForEpoch,
+  epochRowAtBurnHeight,
+  LATEST_CLARITY_VERSION,
+  type PoxEpochRow,
+} from './epochs';
 import {
   createSimulationSession,
   type SimulationApiOptions,
@@ -58,7 +65,17 @@ interface BlockTip {
   height: number;
   hash: string;
   index_block_hash: string;
+  burn_block_height?: number;
 }
+
+/**
+ * A Clarity version as the builder methods take it: the
+ * `@stacks/transactions` enum, which stops at 6, or a plain number up to 7.
+ */
+export type SimulationClarityVersion = ClarityVersion | ClarityVersionNumber;
+
+/** Used for `SetContractCode` when the tip epoch cannot be resolved. */
+const FALLBACK_SET_CODE_CLARITY_VERSION = 6;
 
 interface SimulationBuilderOptions {
   apiEndpoint?: string;
@@ -113,7 +130,8 @@ export class SimulationBuilder {
         source_code: string;
         deployer: string;
         fee: number;
-        clarity_version: ClarityVersion;
+        // Unset means an unversioned deploy (SmartContract payload).
+        clarity_version?: SimulationClarityVersion;
         post_condition_mode?: PostConditionMode;
         post_conditions?: PostCondition[];
       }
@@ -130,7 +148,8 @@ export class SimulationBuilder {
         type: 'SetContractCode';
         contract_id: string;
         source_code: string;
-        clarity_version: ClarityVersion;
+        // Unset means the default of the simulated block's epoch.
+        clarity_version?: SimulationClarityVersion;
       }
     | {
         // Reads - V2 native batch reads step type
@@ -221,13 +240,21 @@ export class SimulationBuilder {
     return this;
   }
 
-  /** See {@link addContractCall} on `post_condition_mode`. */
+  /**
+   * See {@link addContractCall} on `post_condition_mode`.
+   *
+   * Without `clarity_version` the deploy is unversioned (a `SmartContract`
+   * payload) and the chain gives the contract the default version of the
+   * block's epoch: Clarity 6 in 4.0, Clarity 7 in 4.1. Epoch 4.1 rejects a
+   * versioned deploy, so only set `clarity_version` to simulate an older
+   * epoch or to reproduce that rejection.
+   */
   public addContractDeploy(params: {
     contract_name: string;
     source_code: string;
     deployer?: string;
     fee?: number;
-    clarity_version?: ClarityVersion;
+    clarity_version?: SimulationClarityVersion;
     post_condition_mode?: PostConditionMode;
     post_conditions?: PostCondition[];
   }) {
@@ -240,7 +267,6 @@ export class SimulationBuilder {
       ...params,
       deployer: params.deployer ?? this.sender,
       fee: params.fee ?? 0,
-      clarity_version: params.clarity_version ?? ClarityVersion.Clarity6,
     });
     return this;
   }
@@ -269,16 +295,22 @@ export class SimulationBuilder {
     return this;
   }
 
+  /**
+   * Replace a contract's code in the simulation. `SetContractCode` is not a
+   * transaction, so it always carries a version; without `clarity_version`
+   * it gets the default of the simulated block's epoch (read from the
+   * node's `/v2/pox`), or Clarity 6 when that cannot be read.
+   */
   public addSetContractCode(params: {
     contract_id: string;
     source_code: string;
-    clarity_version?: ClarityVersion;
+    clarity_version?: SimulationClarityVersion;
   }) {
     this.steps.push({
       type: 'SetContractCode',
       contract_id: params.contract_id,
       source_code: params.source_code,
-      clarity_version: params.clarity_version ?? ClarityVersion.Clarity6,
+      clarity_version: params.clarity_version,
     });
     return this;
   }
@@ -359,7 +391,35 @@ export class SimulationBuilder {
       block_height: this.block,
       block_hash: info.hash.substring(2),
       index_block_hash: info.index_block_hash.substring(2),
+      burn_block_height: info.burn_block_height,
     };
+  }
+
+  /**
+   * Default Clarity version of the epoch the simulated block is in. Falls
+   * back to Clarity 6 with a warning when the node cannot tell.
+   */
+  private async defaultClarityVersionAt(
+    burnHeight: number | undefined,
+  ): Promise<number> {
+    try {
+      if (burnHeight == null) throw new Error('no burn block height');
+      const pox: { epochs?: PoxEpochRow[] } = await richFetch(
+        `${this.stacksNodeAPI}/v2/pox`,
+      ).then((r) => r.json());
+      const row = epochRowAtBurnHeight(pox.epochs ?? [], burnHeight);
+      if (!row) throw new Error(`no epoch holds burn height ${burnHeight}`);
+      const version = defaultClarityVersionForEpoch(row.epoch_id);
+      if (version == null) throw new Error(`unknown epoch ${row.epoch_id}`);
+      return version;
+    } catch (e) {
+      console.warn(
+        `SetContractCode: cannot resolve the tip epoch (${
+          (e as Error).message
+        }), using Clarity ${FALLBACK_SET_CODE_CLARITY_VERSION}`,
+      );
+      return FALLBACK_SET_CODE_CLARITY_VERSION;
+    }
   }
 
   public async run(): Promise<string> {
@@ -408,6 +468,7 @@ To get in touch: contact@stxer.xyz
       };
     }
 
+    let setCodeDefault: number | undefined;
     for (const step of this.steps) {
       if ('simulationId' in step) {
         // Inline simulation - for V2 we would need to fetch the previous simulation
@@ -460,7 +521,10 @@ To get in touch: contact@stxer.xyz
             step.post_condition_mode ?? PostConditionMode.Allow,
           postConditions: step.post_conditions,
           fee: step.fee,
-          clarityVersion: step.clarity_version,
+          // Always present, even when undefined: @stacks/transactions 7.6.0
+          // merges its options over a Clarity4 default with Object.assign,
+          // and only an explicit undefined gives an unversioned deploy.
+          clarityVersion: step.clarity_version as ClarityVersion | undefined,
         });
         setSender(tx, step.deployer);
         v2Steps.push({ Transaction: bytesToHex(tx.serializeBytes()) });
@@ -478,11 +542,18 @@ To get in touch: contact@stxer.xyz
         });
       } else if (step.type === 'SetContractCode') {
         // SetContractCode - format: [contract_id, code, clarity_version]
+        let version = step.clarity_version;
+        if (version == null) {
+          setCodeDefault ??= await this.defaultClarityVersionAt(
+            block.burn_block_height,
+          );
+          version = setCodeDefault as SimulationClarityVersion;
+        }
         v2Steps.push({
           SetContractCode: [
             step.contract_id,
             step.source_code,
-            clarityVersionToNumber(step.clarity_version),
+            clarityVersionToNumber(version),
           ],
         });
       } else if (step.type === 'Reads') {
@@ -536,24 +607,21 @@ To get in touch: contact@stxer.xyz
   }
 }
 
-// Helper function to convert ClarityVersion to number
-function clarityVersionToNumber(version: ClarityVersion): number {
-  switch (version) {
-    case ClarityVersion.Clarity1:
-      return 1;
-    case ClarityVersion.Clarity2:
-      return 2;
-    case ClarityVersion.Clarity3:
-      return 3;
-    case ClarityVersion.Clarity4:
-      return 4;
-    case ClarityVersion.Clarity5:
-      return 5;
-    case ClarityVersion.Clarity6:
-      return 6;
-    default:
-      return 6;
+/**
+ * Check a Clarity version for the wire. Throws on anything outside 1..7
+ * rather than quietly sending another version.
+ */
+export function clarityVersionToNumber(
+  version: SimulationClarityVersion | number,
+): number {
+  if (
+    Number.isInteger(version) &&
+    version >= 1 &&
+    version <= LATEST_CLARITY_VERSION
+  ) {
+    return version;
   }
+  throw new Error(`Unknown Clarity version: ${String(version)}`);
 }
 
 // =============================================================================
