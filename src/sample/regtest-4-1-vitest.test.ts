@@ -8,19 +8,24 @@
  *   pnpm vitest run --project live src/sample/regtest-4-1-vitest.test.ts
  *
  * `STXER_API` serves `/devtools/v2/simulations*` and `/contracts:parse`;
- * `STACKS_NODE` is plain node RPC (`/v2/info`, `/v2/pox`, `/v2/accounts`).
- * `REGTEST_SENDER` overrides the deployer (any address works: the
- * simulator does not check signatures, it only needs the nonce).
+ * `STACKS_NODE` is plain node RPC (`/v2/info`, `/v2/pox`).
+ * `REGTEST_SENDER` sets the deployer. The simulator does not check
+ * signatures, but the sender must hold STX to pay the fee, so pick a
+ * funded account of the stack (the default is not funded on a fresh
+ * regtest chain). `REGTEST_PIN=<stacks height>:<block hash>` starts the
+ * session at that block instead of the tip.
  *
  * What it checks:
- * - before 4.1: an unversioned and a versioned deploy both succeed;
- * - after 4.1: the unversioned deploy succeeds, the versioned one is
- *   rejected, as the chain rejects it;
+ * - in a session that starts before 4.1: an unversioned and a versioned
+ *   deploy both succeed, and still do after an `AdvanceBlocks` past the
+ *   4.1 activation height, because the simulator keeps a session in the
+ *   epoch it started in;
+ * - in a session that starts in 4.1: the unversioned deploy succeeds, the
+ *   versioned one is rejected, as the chain rejects it;
  * - a contract parsed at the 4.1 tip is Clarity 7 / Epoch41.
  *
- * "Before" runs when the tip is still in 4.0, and then crosses into 4.1
- * with an `AdvanceBlocks` step in the same session. With the tip already
- * in 4.1, "before" is skipped unless the stack was started earlier.
+ * So the 4.1 half needs a tip in 4.1; the 4.0 half needs a tip in 4.0 or
+ * a `REGTEST_PIN` at a 4.0 block.
  */
 import { ClarityVersion } from '@stacks/transactions';
 import { describe, expect, it } from 'vitest';
@@ -28,9 +33,12 @@ import {
   buildUnsignedContractDeployHex,
   createSimulationSession,
   epochRowAtBurnHeight,
+  getNonce,
+  getSimulationTip,
   type PoxEpochRow,
   parseContract,
   type SimulationStepResult,
+  simulationBatchReads,
   submitSimulationSteps,
 } from '..';
 
@@ -39,6 +47,7 @@ const API = process.env.STXER_API ?? '';
 const NODE = process.env.STACKS_NODE ?? '';
 const SENDER =
   process.env.REGTEST_SENDER ?? 'ST1PQHQKV0RJXZFY1DGX8MNSNYVE3VGZJSRTPGZGM';
+const PIN = process.env.REGTEST_PIN;
 const api = { stxerApi: API };
 
 const scenario = ON ? describe : describe.skip;
@@ -63,10 +72,7 @@ async function chainState() {
   const pox = await getJson<{ epochs: PoxEpochRow[] }>(`${NODE}/v2/pox`);
   const e41 = pox.epochs.find((e) => e.epoch_id === 'Epoch41');
   const tipEpoch = epochRowAtBurnHeight(pox.epochs, info.burn_block_height);
-  const account = await getJson<{ nonce: number }>(
-    `${NODE}/v2/accounts/${SENDER}?proof=0`,
-  );
-  return { info, e41, tipEpoch, nonce: account.nonce };
+  return { info, e41, tipEpoch };
 }
 
 function txOutcome(step: SimulationStepResult): 'ok' | string {
@@ -80,21 +86,30 @@ function txOutcome(step: SimulationStepResult): 'ok' | string {
 
 scenario('epoch 4.1 on regtest', () => {
   it('deploys unversioned in every epoch, versioned only before 4.1', async () => {
-    const { info, e41, tipEpoch, nonce } = await chainState();
+    const { info, e41, tipEpoch } = await chainState();
     expect(e41, '/v2/pox has no Epoch41 row').toBeDefined();
-    console.log(
-      `[regtest] tip burn ${info.burn_block_height} in ${tipEpoch?.epoch_id}, ` +
-        `4.1 starts at ${e41?.start_height}`,
-    );
+    const [pinHeight, pinHash] = PIN?.split(':') ?? [];
     const session = await createSimulationSession(
       {
-        block_height: info.stacks_tip_height,
-        block_hash: info.stacks_tip.replace(/^0x/, ''),
+        block_height: pinHeight ? Number(pinHeight) : info.stacks_tip_height,
+        block_hash: (pinHash ?? info.stacks_tip).replace(/^0x/, ''),
         skip_tracing: true,
       },
       api,
     );
-    let n = nonce;
+    const start = await getSimulationTip(session, api);
+    console.log(
+      `[regtest] tip burn ${info.burn_block_height} in ${tipEpoch?.epoch_id}, ` +
+        `session at burn ${start.burn_height}, 4.1 starts at ${e41?.start_height}`,
+    );
+    const balance = (
+      await simulationBatchReads(session, { stx: [SENDER] }, api)
+    ).stx?.[0];
+    expect(
+      balance != null && 'Ok' in balance && BigInt(balance.Ok) > 0n,
+      `${SENDER} holds no STX at the session's block; set REGTEST_SENDER to a funded account`,
+    ).toBe(true);
+    let n = Number(await getNonce(session, SENDER, api));
     const deploy = (name: string, clarityVersion?: ClarityVersion | 7) =>
       buildUnsignedContractDeployHex({
         sender: SENDER,
@@ -108,7 +123,7 @@ scenario('epoch 4.1 on regtest', () => {
       steps: Parameters<typeof submitSimulationSteps>[1]['steps'],
     ) => (await submitSimulationSteps(session, { steps }, api)).steps;
 
-    const before41 = e41 != null && info.burn_block_height < e41.start_height;
+    const before41 = e41 != null && start.burn_height < e41.start_height;
     if (before41) {
       const [unversioned, versioned] = await submit([
         { Transaction: await deploy('pre41-unversioned') },
@@ -123,16 +138,27 @@ scenario('epoch 4.1 on regtest', () => {
         {
           AdvanceBlocks: {
             bitcoin_blocks:
-              (e41 as PoxEpochRow).start_height - info.burn_block_height + 1,
+              (e41 as PoxEpochRow).start_height - start.burn_height + 1,
             stacks_blocks_per_bitcoin: 1,
           },
         },
       ]);
       expect(advanced).toHaveProperty('AdvanceBlocks.Ok');
-    } else {
+
+      // The session stays in the epoch it started in, past the 4.1 height.
+      const [advancedVersioned] = await submit([
+        {
+          Transaction: await deploy(
+            'pre41-advanced-versioned',
+            ClarityVersion.Clarity6,
+          ),
+        },
+      ]);
+      expect(txOutcome(advancedVersioned)).toBe('ok');
       console.log(
-        '[regtest] tip already in 4.1: the pre-4.1 deploys are skipped',
+        '[regtest] session started before 4.1: the 4.1 deploys need a tip in 4.1',
       );
+      return;
     }
 
     const [unversioned] = await submit([
