@@ -4,6 +4,38 @@ All notable changes to the `stxer` SDK are documented here. The format
 loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/).
 
+## 0.13.0
+
+Epoch 4.1 (SIP-046) and Clarity 7. Epoch 4.1 rejects a deploy that names
+its Clarity version, so deploys are now unversioned unless you ask.
+
+### Changed
+
+- `addContractDeploy` without `clarity_version` now sends an unversioned
+  `SmartContract` payload instead of a Clarity 6 `VersionedSmartContract`.
+  The chain gives the contract its epoch's default: Clarity 6 in 4.0,
+  Clarity 7 in 4.1, so nothing changes before activation. An explicit
+  `clarity_version` is still sent as given, and a 4.1 tip rejects it as
+  the chain would.
+- `addSetContractCode` without `clarity_version` uses the default of the
+  simulated block's epoch, read from the node's `/v2/pox`, falling back to
+  Clarity 6 with a warning when that cannot be read.
+- `clarityVersionToNumber` (now exported) accepts 1..7 and throws on
+  anything else instead of sending Clarity 6.
+
+### Added
+
+- `Epoch41` in `ClarityEpoch`, `Clarity7` in `ClarityVersionName`, `'7'` in
+  `parseContract`'s `clarityVersion`. Builder methods take a plain `7`,
+  since `@stacks/transactions`' `ClarityVersion` enum stops at 6.
+- The epoch tables, for every stxer client to share: `EPOCHS` (name, id,
+  default Clarity version), `LATEST_EPOCH`, `CLARITY_VERSIONS`,
+  `defaultClarityVersionForEpoch`, `parseEpochId`, `epochNameForId`,
+  `isUnknownEpoch`, `clarityVersionFromName`, `epochRowAtBurnHeight`.
+  Parsing is tolerant: an unknown `EpochMN` (M >= 3) gets the id
+  `(M << 12) | N`, and an epoch newer than the table gets the newest
+  default, so a newer node does not break a client.
+
 ## 0.12.0
 
 Debug traces: the expression-by-expression record of how a transaction

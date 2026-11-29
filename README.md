@@ -76,7 +76,7 @@ const simulationId = await SimulationBuilder.new({
     contract_name: 'my-contract',
     source_code: '(define-public (hello) (ok "world"))',
     deployer: 'SP...', // Optional: overrides default sender
-    clarity_version: 4, // Optional. 1–6, or `ClarityVersion.*` from `@stacks/transactions`. Defaults to Clarity 6 since 0.11.0
+    // clarity_version: optional, 1–7 or `ClarityVersion.*`. Leave it unset: since 0.13.0 the deploy is unversioned and gets its epoch's default (Clarity 7 in 4.1, which rejects versioned deploys)
   })
   .run();
 
@@ -117,7 +117,7 @@ const simulationId = await SimulationBuilder.new()
   .addContractDeploy({
     contract_name: 'my-contract',
     source_code: '(define-data-var counter uint u0)',
-    clarity_version: ClarityVersion.Clarity4,
+    // No clarity_version: an unversioned deploy, as epoch 4.1 requires
   })
 
   // === Eval Step (write access, no tx ceremony) ===
@@ -755,11 +755,11 @@ pnpm sample:vitest            # run the Vitest sample suite (counter + 6 bridge 
 **Transaction Steps:**
 - `builder.addContractCall(params)` — Add a contract call step. Accepts optional `post_condition_mode` / `post_conditions` *(0.11.0)*
 - `builder.addSTXTransfer(params)` — Add an STX transfer step. Takes no post conditions: consensus rejects a TokenTransfer that carries any, and never consults the mode for that payload
-- `builder.addContractDeploy(params)` — Add a contract deployment step. Also accepts `post_condition_mode` / `post_conditions` *(0.11.0)*; `clarity_version` defaults to Clarity 6 *(0.11.0)*
+- `builder.addContractDeploy(params)` — Add a contract deployment step. Also accepts `post_condition_mode` / `post_conditions` *(0.11.0)*; without `clarity_version` the deploy is unversioned and gets the default of its epoch *(0.13.0; Clarity 6 in 0.11.0–0.12.x)*
 
 **V2 Step Types:**
 - `builder.addEvalCode(contractId, code)` — Arbitrary code evaluation with write access
-- `builder.addSetContractCode(params)` — Replace contract code without a transaction
+- `builder.addSetContractCode(params)` — Replace contract code without a transaction. Without `clarity_version` it uses the default of the simulated block's epoch *(0.13.0)*
 - `builder.addReads(reads[])` — Batch read operations interleaved with other steps
 - `builder.addTenureExtend(cause?)` — Reset execution cost. Default `'Extended'` resets all dimensions; pass an explicit `TenureExtendCause` to reset only one SIP-034 dimension
 - `builder.addAdvanceBlocks(request)` — *(0.8.0)* Synthesize bitcoin / stacks blocks on the fork. See the [`AdvanceBlocks` section](#advanceblocks-burn-block-scenarios)
@@ -857,8 +857,9 @@ on GitHub.
 ### Contract AST
 
 - `getContractAST({ contractId, stxerApi? })` — Fetch on-chain contract AST
-- `parseContract({ sourceCode, contractId, clarityVersion?, epoch?, stxerApi? })` — Parse source code to AST. `clarityVersion` is `ClarityVersionName` (`'Clarity1' | ... | 'Clarity6'`) — distinct from `@stacks/transactions`'s numeric `ClarityVersion` enum
+- `parseContract({ sourceCode, contractId, clarityVersion?, epoch?, stxerApi? })` — Parse source code to AST. `clarityVersion` is a numeric string `'1'` … `'7'`, `epoch` a `ClarityEpoch` up to `'Epoch41'`
 - `indexExpressions(expressions): Map<number, SymbolicExpression>` — *(0.12.0)* Index an AST by expression `id`, descending into nested lists
+- `EPOCHS`, `defaultClarityVersionForEpoch(epoch)`, `parseEpochId(name)` — *(0.13.0)* The epoch and Clarity tables shared by stxer clients; tolerant of epochs newer than the table
 - `parseSpan(span): SourceSpan` — *(0.12.0)* Parse `"361:2-363:83"` into 1-based, end-inclusive `{ startLine, startColumn, endLine, endColumn }`
 - `sliceSpan(sourceCode, span): string` — *(0.12.0)* The source text an expression's span covers
 
