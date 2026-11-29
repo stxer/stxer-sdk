@@ -18,6 +18,7 @@ import {
   parseEpochId,
 } from './epochs';
 import { clarityVersionToNumber, SimulationBuilder } from './simulation';
+import { buildUnsignedContractDeployHex } from './transaction';
 
 /**
  * Offline: `fetch` is stubbed. The builder's job is the bytes it submits, so
@@ -153,6 +154,29 @@ describe('contract deploy versioning', () => {
   });
 });
 
+describe('buildUnsignedContractDeployHex', () => {
+  const build = (clarityVersion?: ClarityVersion) =>
+    buildUnsignedContractDeployHex({
+      sender: SENDER,
+      contractName: 'c',
+      sourceCode: '(+ 1 2)',
+      nonce: 0,
+      clarityVersion,
+    });
+
+  it('is unversioned unless a version is given', async () => {
+    expect(deserializeTransaction(await build()).payload.payloadType).toBe(
+      PayloadType.SmartContract,
+    );
+    const versioned = deserializeTransaction(
+      await build(ClarityVersion.Clarity6),
+    );
+    expect(versioned.payload.payloadType).toBe(
+      PayloadType.VersionedSmartContract,
+    );
+  });
+});
+
 describe('SetContractCode version', () => {
   const setCode = (b: SimulationBuilder, v?: ClarityVersion | 7) =>
     b.addSetContractCode({
@@ -248,7 +272,7 @@ describe('epoch tables', () => {
   it('knows 4.1 and Clarity 7', () => {
     expect(parseEpochId('Epoch41')).toBe(0x04001);
     expect(LATEST_EPOCH.name).toBe('Epoch41');
-    expect(CLARITY_VERSIONS.at(-1)).toBe('Clarity7');
+    expect(CLARITY_VERSIONS[CLARITY_VERSIONS.length - 1]).toBe('Clarity7');
     expect(LATEST_CLARITY_VERSION).toBe(7);
   });
 

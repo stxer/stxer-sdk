@@ -16,14 +16,17 @@ import {
   AddressHashMode,
   Cl,
   type ClarityValue,
+  type ClarityVersion,
   type MultiSigSpendingCondition,
   makeUnsignedContractCall,
+  makeUnsignedContractDeploy,
   type PostCondition,
   PostConditionMode,
   type StacksTransactionWire,
   serializeTransaction,
 } from '@stacks/transactions';
 import { c32addressDecode } from 'c32check';
+import type { ClarityVersionNumber } from './epochs';
 
 /**
  * Override the spending condition's `signer` (and `hashMode`) so the
@@ -133,6 +136,52 @@ export async function buildUnsignedContractCallHex(
     network: args.network ?? 'mainnet',
     postConditionMode: args.postConditionMode ?? PostConditionMode.Allow,
     postConditions: args.postConditions,
+  });
+  setSender(tx, args.sender);
+  return serializeTransaction(tx);
+}
+
+export interface ContractDeployTxArgs {
+  /** Principal to set as `tx-sender`, the deployer. */
+  sender: string;
+  contractName: string;
+  sourceCode: string;
+  /**
+   * Leave unset for an unversioned deploy (`SmartContract` payload),
+   * which gets the default version of the block's epoch. Epoch 4.1
+   * rejects a deploy that sets one.
+   */
+  clarityVersion?: ClarityVersion | ClarityVersionNumber;
+  /** microSTX. Defaults to 1_000. */
+  fee?: number;
+  nonce: number;
+  network?: StacksNetworkName;
+  /** Defaults to `Allow`. */
+  postConditionMode?: PostConditionMode;
+  postConditions?: PostCondition[];
+}
+
+/**
+ * Build an unsigned contract-deploy transaction with `sender` patched in
+ * via {@link setSender} and return its hex, like
+ * {@link buildUnsignedContractCallHex}.
+ */
+export async function buildUnsignedContractDeployHex(
+  args: ContractDeployTxArgs,
+): Promise<string> {
+  const tx = await makeUnsignedContractDeploy({
+    contractName: args.contractName,
+    codeBody: args.sourceCode,
+    fee: args.fee ?? 1_000,
+    nonce: args.nonce,
+    publicKey: '0'.repeat(66),
+    network: args.network ?? 'mainnet',
+    postConditionMode: args.postConditionMode ?? PostConditionMode.Allow,
+    postConditions: args.postConditions,
+    // Always present, even when undefined: @stacks/transactions 7.6.0
+    // merges its options over a Clarity4 default with Object.assign, and
+    // only an explicit undefined gives an unversioned deploy.
+    clarityVersion: args.clarityVersion as ClarityVersion | undefined,
   });
   setSender(tx, args.sender);
   return serializeTransaction(tx);

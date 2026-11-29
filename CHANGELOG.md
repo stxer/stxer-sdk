@@ -35,6 +35,9 @@ its Clarity version, so deploys are now unversioned unless you ask.
   Parsing is tolerant: an unknown `EpochMN` (M >= 3) gets the id
   `(M << 12) | N`, and an epoch newer than the table gets the newest
   default, so a newer node does not break a client.
+- `buildUnsignedContractDeployHex`, the deploy counterpart of
+  `buildUnsignedContractCallHex`: unversioned unless `clarityVersion` is
+  set.
 
 ## 0.12.0
 
