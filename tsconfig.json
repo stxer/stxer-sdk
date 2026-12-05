@@ -5,7 +5,8 @@
     "target": "es2020",
     "module": "esnext",
     "allowImportingTsExtensions": false,
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
+    "types": ["node"],
     "esModuleInterop": true,
     "noEmit": true
   }
