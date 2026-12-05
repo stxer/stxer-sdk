@@ -27,7 +27,6 @@
  */
 import { STACKS_MAINNET } from '@stacks/network';
 import {
-  ClarityVersion,
   makeUnsignedContractCall,
   makeUnsignedContractDeploy,
   PostConditionMode,
@@ -115,7 +114,6 @@ async function main() {
     publicKey: '',
     postConditionMode: PostConditionMode.Allow,
     fee: 0,
-    clarityVersion: ClarityVersion.Clarity3,
   });
   setSender(deployTx, SENDER);
 

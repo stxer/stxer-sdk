@@ -8,7 +8,6 @@
  */
 import { STACKS_MAINNET } from '@stacks/network';
 import {
-  ClarityVersion,
   contractPrincipalCV,
   makeUnsignedContractCall,
   makeUnsignedContractDeploy,
@@ -282,7 +281,6 @@ async function checkSession(tip: SidecarTip) {
           publicKey: '',
           postConditionMode: PostConditionMode.Allow,
           fee: 0,
-          clarityVersion: ClarityVersion.Clarity3,
         });
     setSender(tx, SENDER);
     return bytesToHex(tx.serializeBytes());
