@@ -32,6 +32,13 @@ its Clarity version, so deploys are now unversioned unless you ask.
   `@noble/hashes` 2 with `require` since 0.8.0, which Node only allows
   from those versions.
 
+### Fixed
+
+- `BatchProcessor` and its request types are exported from the package
+  entry. The README documented `import { BatchProcessor } from 'stxer'`,
+  and the `batchProcessor` option of `callReadonly` / `readVariable` /
+  `readMap` takes one, but the import did not resolve.
+
 ### Added
 
 - `Epoch41` in `ClarityEpoch`, `Clarity7` in `ClarityVersionName`, `'7'` in

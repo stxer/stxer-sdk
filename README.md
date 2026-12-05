@@ -938,7 +938,7 @@ on GitHub.
 ### Batch operations
 
 - `batchRead(reads, options?)` — Execute batch read operations against current chain state via the sidecar
-- `new BatchProcessor({ stxerAPIEndpoint?, batchDelayMs })` — Queue-based batch processor for high-throughput read pipelines
+- `new BatchProcessor({ stxerAPIEndpoint?, batchDelayMs })` — Queue-based batch processor for high-throughput read pipelines. Exported from the package entry since 0.13.0
 
 ### Clarity API
 
