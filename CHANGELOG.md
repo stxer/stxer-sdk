@@ -25,10 +25,12 @@ its Clarity version, so deploys are now unversioned unless you ask.
 - `@stacks/transactions` bumped `7.6.0` → `7.8.0` (still pinned exactly)
   and `@stacks/network` `^7.6.0` → `^7.8.0`. 7.8 makes unversioned
   deploys its own default too; its `ClarityVersion` enum still stops at
-  6. 7.7 uses `structuredClone`, so `engines.node` now says `>=18`,
-  which the SDK's use of the global `fetch` already required. Dev
-  tooling was brought up to date as well (biome 2.6, vitest 5.1,
+  6. Dev tooling was brought up to date as well (biome 2.6, vitest 5.1,
   size-limit 14.3).
+- `engines.node` now says `^20.19.0 || >=22.12.0` instead of `>=12`.
+  Nothing new is required: the CommonJS build has loaded the ESM-only
+  `@noble/hashes` 2 with `require` since 0.8.0, which Node only allows
+  from those versions.
 
 ### Added
 
