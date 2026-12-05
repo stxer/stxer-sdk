@@ -9,6 +9,15 @@ versioning is [SemVer](https://semver.org/).
 Epoch 4.1 (SIP-046) and Clarity 7. Epoch 4.1 rejects a deploy that names
 its Clarity version, so deploys are now unversioned unless you ask.
 
+Upgrade before 4.1 activates (mainnet burn height 979,500). 0.11 and 0.12
+send every deploy as Clarity 6 unless told otherwise, so from that height
+their `addContractDeploy` steps are rejected. If you set `clarity_version`
+on deploys yourself, drop it for the same reason.
+
+A simulation session stays in the epoch of the block it starts at, also
+after `AdvanceBlocks` past the activation height, so 4.1 behaviour shows
+only in sessions that start at a 4.1 block.
+
 ### Changed
 
 - `addContractDeploy` without `clarity_version` now sends an unversioned
@@ -45,9 +54,11 @@ its Clarity version, so deploys are now unversioned unless you ask.
   `parseContract`'s `clarityVersion`. Builder methods take a plain `7`,
   since `@stacks/transactions`' `ClarityVersion` enum stops at 6.
 - The epoch tables, for every stxer client to share: `EPOCHS` (name, id,
-  default Clarity version), `LATEST_EPOCH`, `CLARITY_VERSIONS`,
+  default Clarity version), `LATEST_EPOCH`, `epochInfo`,
+  `CLARITY_VERSIONS`, `LATEST_CLARITY_VERSION`,
   `defaultClarityVersionForEpoch`, `parseEpochId`, `epochNameForId`,
-  `isUnknownEpoch`, `clarityVersionFromName`, `epochRowAtBurnHeight`.
+  `isUnknownEpoch`, `clarityVersionFromName`, `clarityVersionName`,
+  `epochRowAtBurnHeight`.
   Parsing is tolerant: an unknown `EpochMN` (M >= 3) gets the id
   `(M << 12) | N`, and an epoch newer than the table gets the newest
   default, so a newer node does not break a client.
