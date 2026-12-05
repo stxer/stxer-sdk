@@ -114,7 +114,7 @@ export function defaultClarityVersionForEpoch(
   epoch: string | number,
 ): number | undefined {
   const id = typeof epoch === 'number' ? epoch : parseEpochId(epoch);
-  if (id === undefined) return undefined;
+  if (id === undefined || !Number.isInteger(id)) return undefined;
   const known = EPOCH_BY_ID.get(id);
   if (known) return known.defaultClarityVersion;
   if (id > LATEST_EPOCH.id) return LATEST_EPOCH.defaultClarityVersion;
