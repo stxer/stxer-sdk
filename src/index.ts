@@ -4,6 +4,7 @@
 // the build (babel falls back to flow grammar). Stick with `export *`.
 export * from './ast';
 export * from './batch-api';
+export * from './batch-processor';
 export * from './bitcoin';
 export * from './clarity-api';
 export * from './constants';
