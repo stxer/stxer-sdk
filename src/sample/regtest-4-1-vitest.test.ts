@@ -1,6 +1,6 @@
 /**
- * Epoch 4.1 against a regtest stack (stacks-node 4.1.0, the 4.1 debug
- * simulator and stxer-api). Skipped unless `STXER_REGTEST=1`.
+ * Epoch 4.1 against a regtest stack (stacks-node 4.1.0 and a stxer-api
+ * that simulates on it). Skipped unless `STXER_REGTEST=1`.
  *
  *   STXER_REGTEST=1 \
  *   STXER_API=http://127.0.0.1:<stxer-api port> \
