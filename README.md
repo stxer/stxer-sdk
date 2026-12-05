@@ -856,7 +856,7 @@ no-signature trust model.
 - `setSender(tx, sender)` — Rewrite an unsigned `StacksTransactionWire`'s spending condition so the simulator treats `sender` as the origin. Mutates and returns `tx`
 - `buildUnsignedContractCallHex(args)` — `args: { sender, contract, functionName, functionArgs, nonce, fee?, network?, postConditionMode?, postConditions? }` → hex string
 - `buildUnsignedContractDeployHex(args)` — *(0.13.0)* `args: { sender, contractName, sourceCode, nonce, clarityVersion?, fee?, network?, postConditionMode?, postConditions? }` → hex string. Unversioned unless `clarityVersion` is set
-- `ftPrincipal(contractAndToken: 'SP....contract::token-name'): ClarityValue` — Build a `(contract-of (use-trait <ft-trait>))` literal for FT contract calls
+- `ftPrincipal(contractId: 'SP....contract'): ClarityValue` — Build a `Cl.contractPrincipal` from a contract id, e.g. to pass a token contract as an `<ft-trait>` argument. Takes no `::token-name`; for FT post-conditions use `Pc.principal(sender).willSendEq(n).ft('SP....contract::token-name')`
 
 ### Bitcoin SPV / bridge primitives
 
