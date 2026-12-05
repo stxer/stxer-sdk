@@ -56,21 +56,21 @@
     }
   ],
   "devDependencies": {
-    "@biomejs/biome": "2.5.14",
-    "@size-limit/preset-small-lib": "14.0.0",
-    "@tsconfig/recommended": "^1.0.13",
-    "@types/node": "26.6.1",
+    "@biomejs/biome": "2.6.10",
+    "@size-limit/preset-small-lib": "14.3.0",
+    "@tsconfig/recommended": "^1.0.14",
+    "@types/node": "26.6.11",
     "dts-cli": "^2.0.5",
     "husky": "^9.1.7",
-    "size-limit": "14.0.0",
-    "tsx": "^4.23.13",
+    "size-limit": "14.3.0",
+    "tsx": "^4.23.15",
     "typescript": "7.0.2",
-    "vitest": "^5.0.1"
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",
-    "@stacks/network": "^7.6.0",
-    "@stacks/transactions": "7.6.0",
+    "@stacks/network": "^7.8.0",
+    "@stacks/transactions": "7.8.0",
     "c32check": "^2.0.0",
     "clarity-abi": "^0.1.0",
     "fzstd": "^0.1.1",
