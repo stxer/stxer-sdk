@@ -131,7 +131,7 @@ describe('contract deploy versioning', () => {
         clarity_version: 7,
       })
       .run();
-    // @stacks/transactions 7.6.0 serializes 7 but cannot read it back, so
+    // @stacks/transactions 7.8.0 serializes 7 but cannot read it back, so
     // check the payload bytes: type 0x06 (versioned), version 0x07, then the
     // length-prefixed name "c".
     const hex = captured.steps[0].Transaction as string;

@@ -521,9 +521,10 @@ To get in touch: contact@stxer.xyz
             step.post_condition_mode ?? PostConditionMode.Allow,
           postConditions: step.post_conditions,
           fee: step.fee,
-          // Always present, even when undefined: @stacks/transactions 7.6.0
-          // merges its options over a Clarity4 default with Object.assign,
-          // and only an explicit undefined gives an unversioned deploy.
+          // Always present, even when undefined: before 7.8.0,
+          // @stacks/transactions merged its options over a Clarity4
+          // default, and only an explicit undefined gave an unversioned
+          // deploy.
           clarityVersion: step.clarity_version as ClarityVersion | undefined,
         });
         setSender(tx, step.deployer);
