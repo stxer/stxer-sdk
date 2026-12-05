@@ -14,6 +14,10 @@ npm install stxer
 yarn add stxer
 ```
 
+Requires Node `^20.19.0 || >=22.12.0` (the CommonJS build `require`s an
+ESM-only dependency). Use 0.13.0 or later once epoch 4.1 is active: see
+[Epoch 4.1 and Clarity versions](#epoch-41-and-clarity-versions-0130).
+
 ## When to use what
 
 Pick the right tool for the task — these are not interchangeable:
@@ -24,7 +28,7 @@ Pick the right tool for the task — these are not interchangeable:
 | Quick scripted multi-step simulation, browsable in the [stxer debug UI](https://stxer.xyz) | [`SimulationBuilder`](#1-transaction-simulation-v2-api) |
 | CI / Vitest contract test with custom assertions on per-step results | [`createSimulationSession`](#session-based-simulation) + [`submitSimulationSteps`](#session-based-simulation) + [`sim-helpers`](#sim-helpers-callcontract-getstxbalance-getftbalance-getnonce-readdatavar) |
 | Burn-block / tenure scenarios (PoX cycles, locked-STX unlock, time-locked redemptions) | [`addAdvanceBlocks`](#advanceblocks-burn-block-scenarios) + [`getSimulationTip`](#advanceblocks-burn-block-scenarios) |
-| Bridge / SPV peg-in (sBTC, Brotocol) | raw API + [`bitcoin.ts`](#bitcoin-spv--bridge-primitives) + [`transaction.ts`](#transaction-builders) — see the bridge demos in [`src/sample`](https://github.com/stxer/stxer-sdk/tree/master/src/sample) |
+| Bridge / SPV peg-in (sBTC, Brotocol) | raw API + [`bitcoin.ts`](#bitcoin-spv--bridge-primitives) + [`transaction.ts`](#transaction-builders) — see the bridge demos in [`src/sample`](https://github.com/stxer/stxer-sdk/tree/main/src/sample) |
 | Bulk read against current chain state | [`batchRead`](#batch-operations) (sidecar) or [`simulationBatchReads`](#session-based-simulation) (against a session's forked state) |
 | Read-only contract calls with ABI decoding | [`callReadonly`](#clarity-api) / [`readVariable`](#clarity-api) / [`readMap`](#clarity-api) |
 | See *how* a transaction executed — every call and sub-expression, its cost, the source line behind it | [`getTransactionTrace`](#7-debug-traces) (on-chain) / [`getSimulationTrace`](#7-debug-traces) (simulated) |
@@ -97,7 +101,7 @@ Cost order, cheapest first: `EvalReadonly` < `Eval` < `Transaction`. Use the che
 
 ```typescript
 import { SimulationBuilder } from 'stxer';
-import { ClarityVersion } from '@stacks/transactions';
+import { boolCV, ClarityVersion, uintCV } from '@stacks/transactions';
 
 const simulationId = await SimulationBuilder.new()
   .withSender('SP...')
@@ -168,6 +172,44 @@ const simulationId = await SimulationBuilder.new()
   .addAdvanceBlocks({ bitcoin_blocks: 1, stacks_blocks_per_bitcoin: 1 })
 
   .run();
+```
+
+#### Epoch 4.1 and Clarity versions (0.13.0)
+
+Epoch 4.1 (SIP-046, mainnet burn height 979,500) brings Clarity 7 and
+rejects a contract deploy that names its Clarity version. Since 0.13.0
+`addContractDeploy` and `buildUnsignedContractDeployHex` send an
+unversioned deploy unless you pass a version, and the chain gives the
+contract its epoch's default: Clarity 6 before 4.1, Clarity 7 after.
+0.11 and 0.12 send every deploy as Clarity 6, so their deploy steps are
+rejected at a 4.1 block; upgrade, and drop any `clarity_version` you set
+on deploys yourself.
+
+- Set `clarity_version` on a deploy only to simulate an older epoch or to
+  reproduce the 4.1 rejection. `@stacks/transactions`' `ClarityVersion`
+  enum stops at 6; the builder methods also take a plain number up to `7`.
+- `addSetContractCode` is not a transaction, so it always carries a
+  version: without one it gets the default of the simulated block's
+  epoch (Clarity 6 with a warning if the node cannot tell).
+- A session stays in the epoch of the block it starts at, also after
+  `AdvanceBlocks` past an activation height. To see 4.1 behaviour, start
+  the session at a 4.1 block.
+
+The epoch table is exported for clients that need to reason about it:
+
+```typescript
+import { buildUnsignedContractDeployHex, defaultClarityVersionForEpoch, LATEST_EPOCH } from 'stxer';
+
+defaultClarityVersionForEpoch('Epoch41'); // 7
+LATEST_EPOCH.name;                         // 'Epoch41'
+
+// Unversioned unless `clarityVersion` is set.
+const deployHex = await buildUnsignedContractDeployHex({
+  sender: 'SP...',
+  contractName: 'my-contract',
+  sourceCode: '(define-read-only (hello) (ok "world"))',
+  nonce: 0,
+});
 ```
 
 #### Schema cutover (v0.8.0)
@@ -376,8 +418,8 @@ console.log(ast.abi);
 const parsed = await parseContract({
   contractId: 'SP...contract-name',
   sourceCode: '(define-public (hello) (ok "world"))',
-  clarityVersion: '4', // Optional: '1' | '2' | '3' | '4' | '5' | '6'
-  epoch: 'Epoch33' // Optional
+  clarityVersion: '7', // Optional: '1' … '7'
+  epoch: 'Epoch41' // Optional
 });
 ```
 
@@ -624,7 +666,7 @@ for (const { node, contractId } of flattenTrace(trace.root)) {
 A contract deployed or replaced *inside* a simulation is not on chain, so
 `getContractAST` cannot know it. Run the source you deployed through
 `parseContract` instead — the ids line up the same way. See
-[`trace-vitest.test.ts`](https://github.com/stxer/stxer-sdk/blob/master/src/sample/trace-vitest.test.ts).
+[`trace-vitest.test.ts`](https://github.com/stxer/stxer-sdk/blob/main/src/sample/trace-vitest.test.ts).
 
 #### Decoding blobs yourself
 
@@ -693,10 +735,10 @@ const ast = await getContractAST({
 ## Samples
 
 Runnable end-to-end examples live in
-[`src/sample/`](https://github.com/stxer/stxer-sdk/tree/master/src/sample)
+[`src/sample/`](https://github.com/stxer/stxer-sdk/tree/main/src/sample)
 on GitHub. **The `src/sample/` directory is intentionally excluded from
 the published npm tarball** to keep the package size down — clone the
-repo to run them locally. Samples track `master` and may evolve faster
+repo to run them locally. Samples track `main` and may evolve faster
 than published SDK versions; if you pin a specific SDK version, browse
 the matching git tag.
 
@@ -704,15 +746,16 @@ the matching git tag.
 
 | Sample | What it demonstrates |
 |---|---|
-| [`counter.ts`](https://github.com/stxer/stxer-sdk/blob/master/src/sample/counter.ts) | Full Simulation v2 lifecycle without `SimulationBuilder` — every `SimulationStepInput` variant (Transaction / Eval / SetContractCode / Reads / TenureExtend), narrowing on `SimulationStepResult`, and `SimulationStepSummary`. |
-| [`instant.ts`](https://github.com/stxer/stxer-sdk/blob/master/src/sample/instant.ts) | `instantSimulation` with all 7 `ReadStep` variants. |
-| [`failure-modes.ts`](https://github.com/stxer/stxer-sdk/blob/master/src/sample/failure-modes.ts) | The four failure signals on a `TransactionReceipt`, with bug-zoo triggers for each. |
-| [`batch-categories.ts`](https://github.com/stxer/stxer-sdk/blob/master/src/sample/batch-categories.ts) | Every `simulationBatchReads` category and the sidecar `batchRead`. |
-| [`contract-vitest.test.ts`](https://github.com/stxer/stxer-sdk/blob/master/src/sample/contract-vitest.test.ts) | Vitest suite that drives a Clarity contract through Simulation v2 — copy-pasteable CI test template. Pinned fork point so assertions stay deterministic. |
-| [`verify-types.ts`](https://github.com/stxer/stxer-sdk/blob/master/src/sample/verify-types.ts) | Runtime type-drift detector. Hits every endpoint, dereferences every documented field, asserts each value's runtime type matches the declared SDK type. Run it before publishing your client after upstream changes. |
-| [`read.ts`](https://github.com/stxer/stxer-sdk/blob/master/src/sample/read.ts) | `batchRead`, `BatchProcessor`, and the high-level `clarity-api` helpers (`callReadonly`, `readVariable`, `readMap`). |
-| [`trace.ts`](https://github.com/stxer/stxer-sdk/blob/master/src/sample/trace.ts) | Profile an on-chain transaction from its debug trace: runtime attributed to each contract, and the costliest expressions printed with the source behind them. |
-| [`trace-vitest.test.ts`](https://github.com/stxer/stxer-sdk/blob/master/src/sample/trace-vitest.test.ts) | Debug traces end to end — an on-chain transaction mapped to source via `getContractAST`, and a contract deployed into a simulation mapped via `parseContract`, including where a failing call gave up. |
+| [`counter.ts`](https://github.com/stxer/stxer-sdk/blob/main/src/sample/counter.ts) | Full Simulation v2 lifecycle without `SimulationBuilder` — every `SimulationStepInput` variant (Transaction / Eval / SetContractCode / Reads / TenureExtend), narrowing on `SimulationStepResult`, and `SimulationStepSummary`. |
+| [`instant.ts`](https://github.com/stxer/stxer-sdk/blob/main/src/sample/instant.ts) | `instantSimulation` with all 7 `ReadStep` variants. |
+| [`failure-modes.ts`](https://github.com/stxer/stxer-sdk/blob/main/src/sample/failure-modes.ts) | The four failure signals on a `TransactionReceipt`, with bug-zoo triggers for each. |
+| [`batch-categories.ts`](https://github.com/stxer/stxer-sdk/blob/main/src/sample/batch-categories.ts) | Every `simulationBatchReads` category and the sidecar `batchRead`. |
+| [`contract-vitest.test.ts`](https://github.com/stxer/stxer-sdk/blob/main/src/sample/contract-vitest.test.ts) | Vitest suite that drives a Clarity contract through Simulation v2 — copy-pasteable CI test template. Pinned fork point so assertions stay deterministic. |
+| [`verify-types.ts`](https://github.com/stxer/stxer-sdk/blob/main/src/sample/verify-types.ts) | Runtime type-drift detector. Hits every endpoint, dereferences every documented field, asserts each value's runtime type matches the declared SDK type. Run it before publishing your client after upstream changes. |
+| [`read.ts`](https://github.com/stxer/stxer-sdk/blob/main/src/sample/read.ts) | `batchRead`, `BatchProcessor`, and the high-level `clarity-api` helpers (`callReadonly`, `readVariable`, `readMap`). |
+| [`trace.ts`](https://github.com/stxer/stxer-sdk/blob/main/src/sample/trace.ts) | Profile an on-chain transaction from its debug trace: runtime attributed to each contract, and the costliest expressions printed with the source behind them. |
+| [`trace-vitest.test.ts`](https://github.com/stxer/stxer-sdk/blob/main/src/sample/trace-vitest.test.ts) | Debug traces end to end — an on-chain transaction mapped to source via `getContractAST`, and a contract deployed into a simulation mapped via `parseContract`, including where a failing call gave up. |
+| [`regtest-4-1-vitest.test.ts`](https://github.com/stxer/stxer-sdk/blob/main/src/sample/regtest-4-1-vitest.test.ts) | Epoch 4.1 deploys against a regtest stack: unversioned and versioned deploys in a session that starts before and after activation. Skipped unless `STXER_REGTEST=1`. |
 
 ### `AdvanceBlocks` + bridge / time-locked scenarios (0.8.0)
 
@@ -723,19 +766,19 @@ blocks — every assertion is exact.
 
 | Sample | What it demonstrates |
 |---|---|
-| [`locked-stx-vitest.test.ts`](https://github.com/stxer/stxer-sdk/blob/master/src/sample/locked-stx-vitest.test.ts) | PoX-4 locked-STX unlock: read `(stx-account ...)`, attempt pre-unlock transfer (`err u1`), `addAdvanceBlocks` past `unlock_height`, transfer the now-released amount. Includes the parent-burn-probe trick (advance with `bitcoin_blocks: 0` first to learn the parent burn height before computing N). |
-| [`sbtc-deposit-vitest.test.ts`](https://github.com/stxer/stxer-sdk/blob/master/src/sample/sbtc-deposit-vitest.test.ts) | sBTC bridge deposit, end-to-end. Uses `forgeBitcoinTx` + `AdvanceBlocks { burn_header_hashes: ... }` so `(get-burn-block-info? header-hash …)` resolves to a value we control. |
-| [`brotocol-pegin-vitest.test.ts`](https://github.com/stxer/stxer-sdk/blob/master/src/sample/brotocol-pegin-vitest.test.ts) | Brotocol BTC peg-in. Forges a Bitcoin tx + 2-tx Merkle proof + 80-byte block header; calls `finalize-peg-in-0`; asserts mint and replay rejection. The full `bitcoin.ts` SPV pipeline. |
-| [`hbtc-vault-vitest.test.ts`](https://github.com/stxer/stxer-sdk/blob/master/src/sample/hbtc-vault-vitest.test.ts) | hBTC yield-bearing vault: deposit, request-redeem, `AdvanceBlocks +1 day` to cross the rewarder window, `log-reward`, fund-claim, `AdvanceBlocks +3 days` to clear the cooldown, redeem, transfer. Exact yield arithmetic. |
-| [`zest-borrow-vitest.test.ts`](https://github.com/stxer/stxer-sdk/blob/master/src/sample/zest-borrow-vitest.test.ts) | Zest V2 lend / borrow / repay with a forged Pyth v4 price update. Patches `pyth-pnau-decoder-v3` via `SetContractCode` to bypass the Wormhole quorum / Merkle / data-source checks; `AdvanceBlocks +1` so storage's freshness gate has a synthetic-tip block_time. |
-| [`granite-leverage-vitest.test.ts`](https://github.com/stxer/stxer-sdk/blob/master/src/sample/granite-leverage-vitest.test.ts) | Granite leverage open with a forged Pyth v3 price update. Same patch-decoder pattern as Zest, applied through Granite's gl-api → gl-oracle → pyth-oracle-v3 chain. |
+| [`locked-stx-vitest.test.ts`](https://github.com/stxer/stxer-sdk/blob/main/src/sample/locked-stx-vitest.test.ts) | PoX-4 locked-STX unlock: read `(stx-account ...)`, attempt pre-unlock transfer (`err u1`), `addAdvanceBlocks` past `unlock_height`, transfer the now-released amount. Includes the parent-burn-probe trick (advance with `bitcoin_blocks: 0` first to learn the parent burn height before computing N). |
+| [`sbtc-deposit-vitest.test.ts`](https://github.com/stxer/stxer-sdk/blob/main/src/sample/sbtc-deposit-vitest.test.ts) | sBTC bridge deposit, end-to-end. Uses `forgeBitcoinTx` + `AdvanceBlocks { burn_header_hashes: ... }` so `(get-burn-block-info? header-hash …)` resolves to a value we control. |
+| [`brotocol-pegin-vitest.test.ts`](https://github.com/stxer/stxer-sdk/blob/main/src/sample/brotocol-pegin-vitest.test.ts) | Brotocol BTC peg-in. Forges a Bitcoin tx + 2-tx Merkle proof + 80-byte block header; calls `finalize-peg-in-0`; asserts mint and replay rejection. The full `bitcoin.ts` SPV pipeline. |
+| [`hbtc-vault-vitest.test.ts`](https://github.com/stxer/stxer-sdk/blob/main/src/sample/hbtc-vault-vitest.test.ts) | hBTC yield-bearing vault: deposit, request-redeem, `AdvanceBlocks +1 day` to cross the rewarder window, `log-reward`, fund-claim, `AdvanceBlocks +3 days` to clear the cooldown, redeem, transfer. Exact yield arithmetic. |
+| [`zest-borrow-vitest.test.ts`](https://github.com/stxer/stxer-sdk/blob/main/src/sample/zest-borrow-vitest.test.ts) | Zest V2 lend / borrow / repay with a forged Pyth v4 price update. Patches `pyth-pnau-decoder-v3` via `SetContractCode` to bypass the Wormhole quorum / Merkle / data-source checks; `AdvanceBlocks +1` so storage's freshness gate has a synthetic-tip block_time. |
+| [`granite-leverage-vitest.test.ts`](https://github.com/stxer/stxer-sdk/blob/main/src/sample/granite-leverage-vitest.test.ts) | Granite leverage open with a forged Pyth v3 price update. Same patch-decoder pattern as Zest, applied through Granite's gl-api → gl-oracle → pyth-oracle-v3 chain. |
 
 Run any of them locally by cloning the SDK repo and:
 
 ```bash
 pnpm install
 pnpm sample:counter           # or sample:instant / failure-modes / batch-categories / trace / verify-types
-pnpm sample:vitest            # run the Vitest sample suite (counter + 6 bridge / locked-STX demos)
+pnpm sample:vitest            # run every `*-vitest.test.ts` demo above against the live API
 ```
 
 ## API Reference
@@ -807,7 +850,8 @@ for vitest-style tests that interleave reads with mutating steps.
 no-signature trust model.
 
 - `setSender(tx, sender)` — Rewrite an unsigned `StacksTransactionWire`'s spending condition so the simulator treats `sender` as the origin. Mutates and returns `tx`
-- `buildUnsignedContractCallHex(args)` — `args: { sender, contract, functionName, functionArgs, fee?, nonce? }` → hex string
+- `buildUnsignedContractCallHex(args)` — `args: { sender, contract, functionName, functionArgs, nonce, fee?, network?, postConditionMode?, postConditions? }` → hex string
+- `buildUnsignedContractDeployHex(args)` — *(0.13.0)* `args: { sender, contractName, sourceCode, nonce, clarityVersion?, fee?, network?, postConditionMode?, postConditions? }` → hex string. Unversioned unless `clarityVersion` is set
 - `ftPrincipal(contractAndToken: 'SP....contract::token-name'): ClarityValue` — Build a `(contract-of (use-trait <ft-trait>))` literal for FT contract calls
 
 ### Bitcoin SPV / bridge primitives
@@ -859,7 +903,8 @@ on GitHub.
 - `getContractAST({ contractId, stxerApi? })` — Fetch on-chain contract AST
 - `parseContract({ sourceCode, contractId, clarityVersion?, epoch?, stxerApi? })` — Parse source code to AST. `clarityVersion` is a numeric string `'1'` … `'7'`, `epoch` a `ClarityEpoch` up to `'Epoch41'`
 - `indexExpressions(expressions): Map<number, SymbolicExpression>` — *(0.12.0)* Index an AST by expression `id`, descending into nested lists
-- `EPOCHS`, `defaultClarityVersionForEpoch(epoch)`, `parseEpochId(name)` — *(0.13.0)* The epoch and Clarity tables shared by stxer clients; tolerant of epochs newer than the table
+- `EPOCHS`, `LATEST_EPOCH`, `CLARITY_VERSIONS`, `defaultClarityVersionForEpoch(epoch)`, `parseEpochId(name)`, `epochNameForId(id)`, `isUnknownEpoch(name)`, `clarityVersionFromName(name)`, `epochRowAtBurnHeight(epochs, burnHeight)` — *(0.13.0)* The epoch and Clarity tables shared by stxer clients; tolerant of epochs newer than the table. See [Epoch 4.1 and Clarity versions](#epoch-41-and-clarity-versions-0130)
+- `clarityVersionToNumber(version)` — *(0.13.0)* Check a Clarity version for the wire: `1`…`7`, throws on anything else
 - `parseSpan(span): SourceSpan` — *(0.12.0)* Parse `"361:2-363:83"` into 1-based, end-inclusive `{ startLine, startColumn, endLine, endColumn }`
 - `sliceSpan(sourceCode, span): string` — *(0.12.0)* The source text an expression's span covers
 
