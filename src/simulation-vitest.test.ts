@@ -298,6 +298,10 @@ describe('epoch tables', () => {
     expect(defaultClarityVersionForEpoch('Epoch42')).toBe(7);
     expect(defaultClarityVersionForEpoch(0x04001)).toBe(7);
     expect(defaultClarityVersionForEpoch('nonsense')).toBeUndefined();
+    expect(
+      defaultClarityVersionForEpoch(Number.POSITIVE_INFINITY),
+    ).toBeUndefined();
+    expect(defaultClarityVersionForEpoch(0x04001 + 0.5)).toBeUndefined();
   });
 
   it('parses Clarity version names tolerantly', () => {
