@@ -15,7 +15,7 @@ yarn add stxer
 ```
 
 Requires Node `^20.19.0 || >=22.12.0` (the CommonJS build `require`s an
-ESM-only dependency). Use 0.13.0 or later once epoch 4.1 is active: see
+ESM-only dependency). Upgrade to 0.13.0 before epoch 4.1 activates: see
 [Epoch 4.1 and Clarity versions](#epoch-41-and-clarity-versions-0130).
 
 ## When to use what
@@ -180,10 +180,10 @@ Epoch 4.1 (SIP-046, mainnet burn height 979,500) brings Clarity 7 and
 rejects a contract deploy that names its Clarity version. Since 0.13.0
 `addContractDeploy` and `buildUnsignedContractDeployHex` send an
 unversioned deploy unless you pass a version, and the chain gives the
-contract its epoch's default: Clarity 6 before 4.1, Clarity 7 after.
-0.11 and 0.12 send every deploy as Clarity 6, so their deploy steps are
-rejected at a 4.1 block; upgrade, and drop any `clarity_version` you set
-on deploys yourself.
+contract its epoch's default: Clarity 6 in 4.0, Clarity 7 in 4.1.
+Earlier releases always send a version (Clarity 6 by default in 0.11 and
+0.12), so their deploy steps are rejected at a 4.1 block: upgrade before
+activation, and drop any `clarity_version` you set on deploys yourself.
 
 - Set `clarity_version` on a deploy only to simulate an older epoch or to
   reproduce the 4.1 rejection. `@stacks/transactions`' `ClarityVersion`
@@ -198,7 +198,11 @@ on deploys yourself.
 The epoch table is exported for clients that need to reason about it:
 
 ```typescript
-import { buildUnsignedContractDeployHex, defaultClarityVersionForEpoch, LATEST_EPOCH } from 'stxer';
+import {
+  buildUnsignedContractDeployHex,
+  defaultClarityVersionForEpoch,
+  LATEST_EPOCH,
+} from 'stxer';
 
 defaultClarityVersionForEpoch('Epoch41'); // 7
 LATEST_EPOCH.name;                         // 'Epoch41'
@@ -903,7 +907,7 @@ on GitHub.
 - `getContractAST({ contractId, stxerApi? })` — Fetch on-chain contract AST
 - `parseContract({ sourceCode, contractId, clarityVersion?, epoch?, stxerApi? })` — Parse source code to AST. `clarityVersion` is a numeric string `'1'` … `'7'`, `epoch` a `ClarityEpoch` up to `'Epoch41'`
 - `indexExpressions(expressions): Map<number, SymbolicExpression>` — *(0.12.0)* Index an AST by expression `id`, descending into nested lists
-- `EPOCHS`, `LATEST_EPOCH`, `CLARITY_VERSIONS`, `defaultClarityVersionForEpoch(epoch)`, `parseEpochId(name)`, `epochNameForId(id)`, `isUnknownEpoch(name)`, `clarityVersionFromName(name)`, `epochRowAtBurnHeight(epochs, burnHeight)` — *(0.13.0)* The epoch and Clarity tables shared by stxer clients; tolerant of epochs newer than the table. See [Epoch 4.1 and Clarity versions](#epoch-41-and-clarity-versions-0130)
+- `EPOCHS`, `LATEST_EPOCH`, `epochInfo(name)`, `CLARITY_VERSIONS`, `LATEST_CLARITY_VERSION`, `defaultClarityVersionForEpoch(epoch)`, `parseEpochId(name)`, `epochNameForId(id)`, `isUnknownEpoch(name)`, `clarityVersionFromName(name)`, `clarityVersionName(version)`, `epochRowAtBurnHeight(epochs, burnHeight)` — *(0.13.0)* The epoch and Clarity tables shared by stxer clients; tolerant of epochs newer than the table. See [Epoch 4.1 and Clarity versions](#epoch-41-and-clarity-versions-0130)
 - `clarityVersionToNumber(version)` — *(0.13.0)* Check a Clarity version for the wire: `1`…`7`, throws on anything else
 - `parseSpan(span): SourceSpan` — *(0.12.0)* Parse `"361:2-363:83"` into 1-based, end-inclusive `{ startLine, startColumn, endLine, endColumn }`
 - `sliceSpan(sourceCode, span): string` — *(0.12.0)* The source text an expression's span covers
