@@ -22,6 +22,13 @@ its Clarity version, so deploys are now unversioned unless you ask.
   Clarity 6 with a warning when that cannot be read.
 - `clarityVersionToNumber` (now exported) accepts 1..7 and throws on
   anything else instead of sending Clarity 6.
+- `@stacks/transactions` bumped `7.6.0` → `7.8.0` (still pinned exactly)
+  and `@stacks/network` `^7.6.0` → `^7.8.0`. 7.8 makes unversioned
+  deploys its own default too; its `ClarityVersion` enum still stops at
+  6. 7.7 uses `structuredClone`, so `engines.node` now says `>=18`,
+  which the SDK's use of the global `fetch` already required. Dev
+  tooling was brought up to date as well (biome 2.6, vitest 5.1,
+  size-limit 14.3).
 
 ### Added
 
