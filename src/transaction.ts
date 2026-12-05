@@ -178,9 +178,9 @@ export async function buildUnsignedContractDeployHex(
     network: args.network ?? 'mainnet',
     postConditionMode: args.postConditionMode ?? PostConditionMode.Allow,
     postConditions: args.postConditions,
-    // Always present, even when undefined: @stacks/transactions 7.6.0
-    // merges its options over a Clarity4 default with Object.assign, and
-    // only an explicit undefined gives an unversioned deploy.
+    // Always present, even when undefined: before 7.8.0,
+    // @stacks/transactions merged its options over a Clarity4 default,
+    // and only an explicit undefined gave an unversioned deploy.
     clarityVersion: args.clarityVersion as ClarityVersion | undefined,
   });
   setSender(tx, args.sender);

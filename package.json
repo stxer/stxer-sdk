@@ -43,7 +43,7 @@
     "trailingComma": "es5"
   },
   "engines": {
-    "node": ">=12"
+    "node": ">=18"
   },
   "size-limit": [
     {
