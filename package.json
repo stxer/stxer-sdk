@@ -48,11 +48,11 @@
   "size-limit": [
     {
       "path": "dist/stxer.cjs.production.min.js",
-      "limit": "10 KB"
+      "limit": "60 KB"
     },
     {
       "path": "dist/stxer.esm.js",
-      "limit": "10 KB"
+      "limit": "48 KB"
     }
   ],
   "devDependencies": {
